@@ -1,0 +1,17 @@
+# パッケージ・ローカル隔離環境・ビルド一時領域（ルート直下）
+/node_modules/
+/.pnpm-store/
+/.pnpm-cache/
+/.browsers/
+/.build-temp/
+/fonts/
+/dist/
+/output/
+
+# 原稿フォルダ・出力ドキュメント類を除外（組版システムのコード一式のみを管理）
+/*/
+!/src/
+!/scripts/
+*_読み物版.md
+*.pdf
+*.docx

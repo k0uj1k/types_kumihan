@@ -1,0 +1,753 @@
+/* ==========================================================================
+   A5横書き技術書籍・読み物組版テーマ (CSS Paged Media / Vivliostyle 対応)
+   ========================================================================== */
+
+:root {
+  /* 和欧混植フォントスタック
+     欧文を先に指定することで英数字・略語は端正な欧文フォントで描画し、
+     日本語はしっぽり明朝・源ノ角ゴシックへフォールバックさせる */
+  --font-serif: "Source Serif 4 Variable", "Shippori Mincho", "Noto Serif JP", serif;
+  --font-sans: "Inter Variable", "Noto Sans JP", "BIZ UDPGothic", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "BIZ UDPGothic", "Noto Sans JP", monospace;
+
+  /* 書籍カラーパレット（目に優しく品格のある濃紺・藍鼠ベース） */
+  --color-ink: #1e242b;
+  --color-ink-muted: #52606d;
+  --color-ink-subtle: #7b8794;
+  --color-primary: #1b365d;
+  --color-primary-light: #2c5282;
+  --color-accent: #9c4221;
+  --color-border: #cbd5e1;
+  --color-border-light: #e2e8f0;
+  --color-surface: #f8fafc;
+  --color-surface-tinted: #f1f5f9;
+  --color-code-bg: #f3f6f9;
+}
+
+/* --------------------------------------------------------------------------
+   ページ基本設計（A5判: 148mm × 210mm）
+   -------------------------------------------------------------------------- */
+@page {
+  size: A5 portrait;
+  margin: 18mm 15mm 18mm 15mm;
+
+  @bottom-center {
+    content: "—  " counter(page) "  —";
+    font-family: var(--font-sans);
+    font-size: 7.5pt;
+    font-weight: 400;
+    color: var(--color-ink-subtle);
+    letter-spacing: 0.08em;
+    padding-top: 2mm;
+  }
+}
+
+/* 左ページ（偶数ページ）の柱：書籍タイトル */
+@page :left {
+  @top-left {
+    content: string(book-title);
+    font-family: var(--font-sans);
+    font-size: 6.8pt;
+    font-weight: 400;
+    color: var(--color-ink-subtle);
+    letter-spacing: 0.02em;
+    border-bottom: 0.25pt solid var(--color-border-light);
+    padding-bottom: 1.5mm;
+    margin-bottom: 3mm;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 右ページ（奇数ページ）の柱：現在の章タイトル */
+@page :right {
+  @top-right {
+    content: string(chapter-title);
+    font-family: var(--font-sans);
+    font-size: 6.8pt;
+    font-weight: 500;
+    color: var(--color-ink-muted);
+    letter-spacing: 0.02em;
+    border-bottom: 0.25pt solid var(--color-border-light);
+    padding-bottom: 1.5mm;
+    margin-bottom: 3mm;
+    width: 100%;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 表紙ページ（柱・ノンブル非表示、背景と左帯装飾をページ自体に適用） */
+@page cover {
+  margin: 20mm 16mm 18mm 20mm;
+  background: linear-gradient(90deg, #1b365d 0, #1b365d 4.5mm, #ffffff 4.5mm, #f8fafc 100%);
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+  @bottom-center { content: none; }
+}
+
+/* 目次ページ（柱のみ控えめ表示） */
+@page toc {
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+}
+
+/* 奥付ページ（柱・ノンブル非表示） */
+@page colophon {
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+  @bottom-center { content: none; }
+}
+
+/* 脚注領域（CSS Paged Media Footnotes） */
+@page {
+  @footnote {
+    border-top: 0.4pt solid var(--color-border);
+    padding-top: 2mm;
+    margin-top: 3mm;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   全体・本文ベースタイポグラフィ
+   -------------------------------------------------------------------------- */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 9.2pt;
+  line-height: 1.82;
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-weight: 400;
+  text-align: justify;
+  text-justify: inter-ideograph;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  hanging-punctuation: allow-end;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+}
+
+/* 柱用の書籍短縮タイトル保持要素 */
+.running-book-title {
+  string-set: book-title content(text);
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   1. 表紙デザイン (Book Cover)
+   -------------------------------------------------------------------------- */
+.book-cover {
+  page: cover;
+  break-after: page;
+  text-align: left;
+}
+
+.cover-header {
+  margin-bottom: 18mm;
+}
+
+.cover-kicker {
+  font-family: var(--font-sans);
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  margin: 0 0 4mm 0;
+}
+
+.cover-rule-top {
+  width: 24mm;
+  height: 0.8mm;
+  background-color: var(--color-primary);
+  margin-bottom: 7mm;
+}
+
+.cover-title {
+  font-family: var(--font-sans);
+  font-size: 19pt;
+  font-weight: 700;
+  line-height: 1.42;
+  color: var(--color-primary);
+  letter-spacing: 0.01em;
+  margin: 0 0 4mm 0;
+  text-align: left;
+}
+
+.cover-subtitle {
+  font-family: var(--font-sans);
+  font-size: 10.5pt;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  margin: 0 0 6mm 0;
+}
+
+.cover-lead-box {
+  margin-top: 6mm;
+  padding: 4.5mm 5mm;
+  background-color: rgba(255, 255, 255, 0.88);
+  border-left: 2.5pt solid var(--color-primary);
+  border-top: 0.4pt solid var(--color-border-light);
+  border-right: 0.4pt solid var(--color-border-light);
+  border-bottom: 0.4pt solid var(--color-border-light);
+  border-radius: 0 2mm 2mm 0;
+}
+
+.cover-lead {
+  font-family: var(--font-serif);
+  font-size: 8.6pt;
+  line-height: 1.78;
+  color: var(--color-ink);
+  margin: 0;
+  text-align: justify;
+}
+
+.cover-footer {
+  margin-top: 22mm;
+  padding-top: 4mm;
+  border-top: 0.6pt solid var(--color-border);
+  font-family: var(--font-sans);
+  font-size: 7.8pt;
+  color: var(--color-ink-muted);
+}
+
+.cover-meta-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cover-meta-list li {
+  margin-bottom: 1.5mm;
+  display: flex;
+  gap: 2.5mm;
+  align-items: baseline;
+}
+
+.cover-meta-label {
+  font-weight: 700;
+  color: var(--color-primary);
+  min-width: 18mm;
+  flex-shrink: 0;
+}
+
+.cover-meta-value {
+  color: var(--color-ink-muted);
+  word-break: break-all;
+}
+
+/* --------------------------------------------------------------------------
+   2. 目次ページ (Table of Contents)
+   -------------------------------------------------------------------------- */
+.book-toc {
+  page: toc;
+  break-after: page;
+  padding-top: 2mm;
+}
+
+.toc-heading-en {
+  font-family: var(--font-sans);
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--color-accent);
+  margin: 0 0 1mm 0;
+}
+
+.toc-heading {
+  font-family: var(--font-sans);
+  font-size: 14pt;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin: 0 0 5mm 0;
+  padding-bottom: 2.5mm;
+  border-bottom: 1.2pt solid var(--color-primary);
+}
+
+.toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.toc-item {
+  margin: 0;
+  padding: 0;
+  break-inside: avoid;
+}
+
+.toc-item a {
+  display: block;
+  text-decoration: none;
+  color: var(--color-ink);
+  text-align: left;
+}
+
+/* 目次リーダー罫（点線）と自動ページ番号（インラインブロックフローで右端揃え） */
+.toc-item a::after {
+  content: "  " leader(" · ") "  " target-counter(attr(href), page);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+}
+
+.toc-level-2 {
+  margin-top: 2.6mm;
+  margin-bottom: 0.9mm;
+}
+
+.toc-level-2 a {
+  font-family: var(--font-sans);
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--color-primary);
+  line-height: 1.42;
+}
+
+.toc-level-2 a::after {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.toc-level-3 {
+  padding-left: 4.5mm;
+  margin-bottom: 0.6mm;
+}
+
+.toc-level-3 a {
+  font-family: var(--font-serif);
+  font-size: 8.3pt;
+  font-weight: 400;
+  color: var(--color-ink);
+  line-height: 1.45;
+}
+
+/* --------------------------------------------------------------------------
+   3. 本文見出し (Headings: H2 / H3 / H4)
+   -------------------------------------------------------------------------- */
+.book-body h2 {
+  string-set: chapter-title content(text);
+  break-before: page;
+  break-after: avoid;
+  font-family: var(--font-sans);
+  font-size: 13.5pt;
+  font-weight: 700;
+  line-height: 1.42;
+  color: var(--color-primary);
+  margin: 0 0 5.5mm 0;
+  padding: 3mm 0 3mm 3.8mm;
+  border-left: 3.5pt solid var(--color-primary);
+  border-bottom: 0.6pt solid var(--color-border);
+  background: linear-gradient(90deg, #f1f5f9 0%, rgba(241, 245, 249, 0) 85%);
+  text-align: left;
+}
+
+.book-body h3 {
+  break-after: avoid;
+  font-family: var(--font-sans);
+  font-size: 10.6pt;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--color-ink);
+  margin: 6.5mm 0 2.8mm 0;
+  padding: 0 0 1.2mm 2.8mm;
+  border-left: 2.2pt solid var(--color-accent);
+  border-bottom: 0.4pt solid var(--color-border-light);
+  text-align: left;
+}
+
+.book-body h4 {
+  break-after: avoid;
+  font-family: var(--font-sans);
+  font-size: 9.4pt;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--color-primary-light);
+  margin: 4.8mm 0 2mm 0;
+  padding-left: 0;
+  text-align: left;
+}
+
+.book-body h4::before {
+  content: "▪ ";
+  color: var(--color-accent);
+  font-size: 8.5pt;
+}
+
+/* --------------------------------------------------------------------------
+   4. 段落・リスト・強調・インライン要素
+   -------------------------------------------------------------------------- */
+.book-body p {
+  margin: 0 0 2.8mm 0;
+  orphans: 2;
+  widows: 2;
+}
+
+/* 技術書定石のアンチック強調：明朝本文中の太字は視認性の高いゴシック体にする */
+.book-body strong {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 0.96em;
+  color: #102a43;
+}
+
+.book-body em {
+  font-style: italic;
+}
+
+/* 傍点（圏点）強調 */
+.book-body em.sesame-emphasis {
+  font-style: normal;
+  text-emphasis: filled sesame var(--color-accent);
+  -webkit-text-emphasis: filled sesame var(--color-accent);
+  text-emphasis-position: over right;
+  -webkit-text-emphasis-position: over right;
+}
+
+/* ルビ組版 */
+ruby {
+  ruby-align: center;
+}
+
+rt {
+  font-family: var(--font-sans);
+  font-size: 0.52em;
+  line-height: 1;
+  color: var(--color-ink-muted);
+}
+
+/* リンク表現 */
+.book-body a {
+  color: var(--color-primary-light);
+  text-decoration: underline;
+  text-decoration-thickness: 0.4pt;
+  text-underline-offset: 1.5pt;
+}
+
+/* 箇条書き・番号付きリスト */
+.book-body ul,
+.book-body ol {
+  margin: 1.8mm 0 3.2mm 0;
+  padding-left: 5.5mm;
+}
+
+.book-body li {
+  margin-bottom: 1.5mm;
+  line-height: 1.76;
+}
+
+.book-body li > p {
+  margin-bottom: 1.2mm;
+}
+
+.book-body ul > li::marker {
+  color: var(--color-primary-light);
+}
+
+.book-body ol > li::marker {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 0.92em;
+  color: var(--color-primary);
+}
+
+/* 区切り線（章以外の場面で使われた場合） */
+.book-body hr {
+  border: none;
+  border-top: 0.5pt solid var(--color-border);
+  margin: 5mm auto;
+  width: 45%;
+}
+
+/* --------------------------------------------------------------------------
+   5. インラインコード＆コードブロック (Shiki 対応)
+   -------------------------------------------------------------------------- */
+:not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  font-variant-ligatures: none;
+  background-color: var(--color-code-bg);
+  color: #1e3a5f;
+  border: 0.4pt solid #d8e1eb;
+  border-radius: 1mm;
+  padding: 0.2mm 1.2mm;
+  margin: 0 0.3mm;
+}
+
+.book-body pre {
+  font-family: var(--font-mono);
+  font-size: 7.8pt;
+  line-height: 1.55;
+  font-variant-ligatures: none;
+  background-color: var(--color-surface) !important;
+  border: 0.5pt solid var(--color-border);
+  border-left: 2.5pt solid var(--color-primary);
+  border-radius: 1.2mm;
+  padding: 3mm 3.5mm;
+  margin: 3.2mm 0;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-break: break-all;
+  break-inside: avoid;
+}
+
+.book-body pre code {
+  font-family: inherit;
+  font-size: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   6. 原資料スライド図版フレーム (Slide Reference Figure)
+   -------------------------------------------------------------------------- */
+figure.slide-figure {
+  break-inside: avoid;
+  margin: 3.2mm 0 3.8mm 0;
+  padding: 2.2mm;
+  background-color: var(--color-surface);
+  border: 0.5pt solid var(--color-border);
+  border-radius: 1.5mm;
+  text-align: center;
+}
+
+figure.slide-figure .slide-image-wrapper {
+  background-color: #ffffff;
+  border: 0.4pt solid var(--color-border-light);
+  border-radius: 0.8mm;
+  padding: 1mm;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+figure.slide-figure img {
+  display: block;
+  max-width: 100%;
+  max-height: 68mm;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+figure.slide-figure figcaption {
+  margin-top: 2mm;
+  font-family: var(--font-sans);
+  font-size: 7.6pt;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-ink-muted);
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+figure.slide-figure figcaption::before {
+  content: "▣ ";
+  color: var(--color-primary);
+}
+
+/* 通常の単独画像 */
+.book-body img:not(.slide-figure img) {
+  display: block;
+  max-width: 100%;
+  max-height: 85mm;
+  width: auto;
+  height: auto;
+  margin: 3.5mm auto;
+  border: 0.4pt solid var(--color-border);
+  border-radius: 1mm;
+}
+
+/* Mermaid 図解コンテナ */
+.mermaid-figure {
+  break-inside: avoid;
+  margin: 4mm 0;
+  padding: 3mm;
+  background-color: #ffffff;
+  border: 0.5pt solid var(--color-border);
+  border-radius: 1.5mm;
+  text-align: center;
+}
+
+.mermaid-figure svg {
+  max-width: 100%;
+  max-height: 85mm;
+  height: auto;
+}
+
+/* --------------------------------------------------------------------------
+   7. 引用・コラム枠・GitHub Alerts
+   -------------------------------------------------------------------------- */
+.book-body blockquote {
+  margin: 3.2mm 0;
+  padding: 2.5mm 3.8mm;
+  background-color: var(--color-surface);
+  border-left: 2.2pt solid var(--color-ink-subtle);
+  color: var(--color-ink-muted);
+  font-size: 8.8pt;
+  break-inside: avoid;
+}
+
+.book-body blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+/* コラム・ノート枠 */
+.callout-box {
+  break-inside: avoid;
+  margin: 4mm 0;
+  border: 0.5pt solid var(--color-border);
+  border-radius: 1.5mm;
+  background-color: var(--color-surface);
+  overflow: hidden;
+}
+
+.callout-title {
+  font-family: var(--font-sans);
+  font-size: 8.4pt;
+  font-weight: 700;
+  padding: 1.8mm 3.5mm;
+  background-color: var(--color-surface-tinted);
+  color: var(--color-primary);
+  border-bottom: 0.4pt solid var(--color-border);
+}
+
+.callout-body {
+  padding: 2.8mm 3.5mm;
+  font-size: 8.7pt;
+  line-height: 1.75;
+}
+
+.callout-body > p:last-child {
+  margin-bottom: 0;
+}
+
+.callout-warning {
+  border-color: #eab308;
+  background-color: #fefce8;
+}
+
+.callout-warning .callout-title {
+  background-color: #fef08a;
+  color: #854d0e;
+  border-bottom-color: #eab308;
+}
+
+/* --------------------------------------------------------------------------
+   8. テーブル（書籍三線表ベース）
+   -------------------------------------------------------------------------- */
+.book-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 3.8mm 0;
+  font-size: 8.2pt;
+  line-height: 1.55;
+  break-inside: avoid;
+  border-top: 1.1pt solid var(--color-primary);
+  border-bottom: 1.1pt solid var(--color-primary);
+}
+
+.book-body thead th {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  color: var(--color-primary);
+  background-color: var(--color-surface-tinted);
+  border-bottom: 0.7pt solid var(--color-primary);
+  padding: 2mm 2.2mm;
+  text-align: left;
+}
+
+.book-body tbody td {
+  padding: 1.8mm 2.2mm;
+  border-bottom: 0.35pt solid var(--color-border-light);
+  vertical-align: top;
+}
+
+.book-body tbody tr:nth-child(even) {
+  background-color: #fafbfc;
+}
+
+/* --------------------------------------------------------------------------
+   9. 脚注セクション
+   -------------------------------------------------------------------------- */
+.footnotes {
+  margin-top: 6mm;
+  padding-top: 3mm;
+  border-top: 0.6pt solid var(--color-border);
+  font-size: 7.8pt;
+  line-height: 1.6;
+  color: var(--color-ink-muted);
+}
+
+.footnotes h2 {
+  string-set: none;
+  break-before: auto;
+  font-size: 8.8pt;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0 0 2mm 0;
+}
+
+/* --------------------------------------------------------------------------
+   10. 奥付ページ (Colophon)
+   -------------------------------------------------------------------------- */
+.book-colophon {
+  page: colophon;
+  break-before: page;
+  padding-top: 105mm;
+  text-align: left;
+}
+
+.colophon-box {
+  border-top: 1.2pt solid var(--color-primary);
+  border-bottom: 0.6pt solid var(--color-primary);
+  padding: 4.5mm 1mm;
+  font-family: var(--font-sans);
+}
+
+.colophon-title {
+  font-size: 10.5pt;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin: 0 0 3mm 0;
+  line-height: 1.4;
+}
+
+.colophon-dl {
+  display: grid;
+  grid-template-columns: 24mm 1fr;
+  row-gap: 1.4mm;
+  column-gap: 3mm;
+  font-size: 7.6pt;
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.colophon-dl dt {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.colophon-dl dd {
+  margin: 0;
+  word-break: break-all;
+}
