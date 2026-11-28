@@ -528,6 +528,16 @@ figure.slide-figure {
   text-align: center;
 }
 
+figure.slide-figure .slide-image-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2mm;
+}
+
+figure.slide-figure .slide-image-grid.slide-count-multi {
+  grid-template-columns: 1fr 1fr;
+}
+
 figure.slide-figure .slide-image-wrapper {
   background-color: #ffffff;
   border: 0.4pt solid var(--color-border-light);
@@ -546,6 +556,14 @@ figure.slide-figure img {
   height: auto;
   object-fit: contain;
   margin: 0 auto;
+}
+
+figure.slide-figure.slide-count-2 img {
+  max-height: 52mm;
+}
+
+figure.slide-figure.slide-count-multi img {
+  max-height: 40mm;
 }
 
 figure.slide-figure figcaption {

@@ -1,24 +1,53 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 
 const require = createRequire(import.meta.url);
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(currentDir, "../..");
+
+/**
+ * Mermaid v11 で構文エラーになりやすいクォートなし括弧付きノードラベル
+ * （例: `KEM[鍵カプセル化機構 (KEM)]`）を安全に `KEM["鍵カプセル化機構 (KEM)"]` へ補正する関数
+ */
+export function sanitizeMermaidCode(code: string): string {
+  const firstLine = code.trimStart().split(/\r?\n/, 1)[0]?.trim() ?? "";
+  if (!/^(graph|flowchart)\b/i.test(firstLine)) {
+    return code;
+  }
+
+  // 既に ["..."] でクォートされているノードは除外し、内部に () を含む角括弧ラベルをダブルクォートで囲む
+  return code.replace(
+    /([A-Za-z0-9_.-]+)\[(?!")([^\[\]\r\n]*?[()][^\[\]\r\n]*?)\]/g,
+    (_match, nodeId: string, label: string) => {
+      const escapedLabel = label.replace(/"/g, "#quot;");
+      return `${nodeId}["${escapedLabel}"]`;
+    }
+  );
+}
 
 /**
  * Markdown内の ```mermaid コードブロックを検出し、ローカルブラウザと
  * ローカルの mermaid ライブラリを用いてベクターSVGへ事前レンダリングする関数
- * （Mermaidブロックが存在しない原稿では即座にそのまま返す）
  */
 export async function prerenderMermaidBlocks(
   markdownContent: string,
   browserExecutableOrEnv?: { browsersPath: string; executablePath?: string }
 ): Promise<string> {
-  const mermaidBlockRegex = /```mermaid\r?\n([\s\S]*?)```/g;
+  const mermaidBlockRegex = /```mermaid[ \t]*\r?\n([\s\S]*?)```/g;
   const matches = [...markdownContent.matchAll(mermaidBlockRegex)];
   if (matches.length === 0) {
     return markdownContent;
   }
 
   const mermaidScriptPath = require.resolve("mermaid/dist/mermaid.min.js");
+  const notoSansPath = path.join(projectRoot, "fonts", "NotoSansJP-VF.ttf");
+  const fontFaceCss = fs.existsSync(notoSansPath)
+    ? `@font-face { font-family: "Noto Sans JP"; src: url("${pathToFileURL(notoSansPath).href}") format("truetype"); }`
+    : "";
+
   const browser = await chromium.launch({
     headless: true,
     executablePath: browserExecutableOrEnv?.executablePath,
@@ -26,32 +55,48 @@ export async function prerenderMermaidBlocks(
 
   try {
     const page = await browser.newPage();
-    await page.setContent(`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div id="mount"></div></body></html>`);
+    await page.setContent(
+      `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fontFaceCss} body { font-family: "Noto Sans JP", sans-serif; }</style></head><body><div id="mount"></div></body></html>`
+    );
     await page.addScriptTag({ path: mermaidScriptPath });
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
       // @ts-expect-error ブラウザ内のグローバル mermaid オブジェクト初期化
       window.mermaid.initialize({
         startOnLoad: false,
         theme: "neutral",
-        fontFamily: '"Inter Variable", "Noto Sans JP", "BIZ UDPGothic", sans-serif',
+        fontFamily: '"Noto Sans JP", sans-serif',
+        flowchart: {
+          htmlLabels: true,
+          curve: "basis",
+        },
       });
     });
 
     let updatedMarkdown = markdownContent;
     for (let i = 0; i < matches.length; i++) {
       const fullBlock = matches[i][0];
-      const diagramCode = matches[i][1].trim();
-      const svgHtml = await page.evaluate(
-        async ({ id, code }) => {
-          // @ts-expect-error ブラウザ内のグローバル mermaid 描画呼び出し
-          const { svg } = await window.mermaid.render(id, code);
-          return svg as string;
-        },
-        { id: `mermaid-svg-${i}`, code: diagramCode }
-      );
+      const rawCode = matches[i][1].trim();
+      const sanitizedCode = sanitizeMermaidCode(rawCode);
 
-      const wrappedHtml = `<div class="mermaid-figure">\n${svgHtml}\n</div>`;
-      updatedMarkdown = updatedMarkdown.replace(fullBlock, () => wrappedHtml);
+      try {
+        const svgHtml = await page.evaluate(
+          async ({ id, code }) => {
+            // @ts-expect-error ブラウザ内のグローバル mermaid 描画呼び出し
+            const { svg } = await window.mermaid.render(id, code);
+            return svg as string;
+          },
+          { id: `mermaid-svg-${i}`, code: sanitizedCode }
+        );
+
+        const wrappedHtml = `<div class="mermaid-figure">\n${svgHtml}\n</div>`;
+        updatedMarkdown = updatedMarkdown.replace(fullBlock, () => wrappedHtml);
+      } catch (err) {
+        console.warn(
+          `  [警告] Mermaid図解 (#${i + 1}) のSVG描画に失敗したためコード表示にフォールバックします:`,
+          err instanceof Error ? err.message : err
+        );
+      }
     }
 
     return updatedMarkdown;

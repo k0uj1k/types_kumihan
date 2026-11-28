@@ -55,7 +55,9 @@ function parseCliArgs(argv: string[]): {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "-o" || arg === "--output") {
+    if (arg === "--") {
+      continue;
+    } else if (arg === "-o" || arg === "--output") {
       outputPath = argv[++i];
     } else if (arg === "-s" || arg === "--size") {
       const sizeVal = (argv[++i] || "A5").toUpperCase();

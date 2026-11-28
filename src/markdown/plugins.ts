@@ -215,11 +215,46 @@ export function remarkCalloutBoxes() {
 }
 
 /**
+ * 指定された画像ファイルが見つからない場合、同一ディレクトリ内の `slide_<番号>_*` から
+ * 対応するスライド画像を自動探索して補完するヘルパー関数
+ */
+function resolveSlideImageWithFallback(baseDir: string, rawPath: string): string | null {
+  const directPath = path.isAbsolute(rawPath) ? rawPath : path.resolve(baseDir, rawPath);
+  if (fs.existsSync(directPath)) {
+    return directPath;
+  }
+
+  const baseName = path.basename(directPath);
+  const slideMatch = baseName.match(/^(slide_\d+)_\d+(\.[a-z0-9]+)$/i);
+  if (!slideMatch) {
+    return null;
+  }
+
+  const targetDir = path.dirname(directPath);
+  if (!fs.existsSync(targetDir)) {
+    return null;
+  }
+
+  const prefix = `${slideMatch[1].toLowerCase()}_`;
+  const ext = slideMatch[2].toLowerCase();
+  const candidates = fs
+    .readdirSync(targetDir)
+    .filter((f) => f.toLowerCase().startsWith(prefix) && f.toLowerCase().endsWith(ext));
+
+  if (candidates.length === 1) {
+    console.log(`  [情報] 画像ファイル名を自動補完しました: ${baseName} -> ${candidates[0]}`);
+    return path.join(targetDir, candidates[0]);
+  }
+  return null;
+}
+
+/**
  * HAST (HTML AST) 上で以下を一括処理するRehypeプラグイン：
- * 1. スライド参照用の blockquote を <figure class="slide-figure"> に昇格
+ * 1. スライド参照用の blockquote（画像1枚〜複数枚）を <figure class="slide-figure"> に昇格
  * 2. CJK括弧付きの未解決 **太字**、ルビ記法（{漢字|かんじ} / ｜漢字《かんじ》）、傍点記法（《《強調》》）をHTML化
- * 3. ローカル画像をビルドディレクトリ内の assets/ へステージング
- * 4. 目次（H2 / H3）の抽出
+ * 3. ローカル画像をビルドディレクトリ内の assets/ へステージング（タイムスタンプずれの自動補完付き）
+ * 4. ローカル別文書への相対リンクを無効化してVivliostyleの誤クロールを防止
+ * 5. 目次（H2 / H3）の抽出
  */
 export function rehypeKumihanEnhancer(options: {
   baseDir: string;
@@ -230,7 +265,7 @@ export function rehypeKumihanEnhancer(options: {
     const tocItems: TocItem[] = [];
     let imageCounter = 0;
 
-    // 1. スライド参照 blockquote を <figure class="slide-figure"> に変換
+    // 1. スライド参照 blockquote を <figure class="slide-figure"> に変換（複数枚スライド対応）
     visit(tree, "element", (node: Element, index, parent) => {
       if (!parent || index === undefined || node.tagName !== "blockquote") return;
 
@@ -241,19 +276,31 @@ export function rehypeKumihanEnhancer(options: {
         }
       });
 
-      if (images.length === 1) {
+      if (images.length >= 1) {
         const captionText = extractCaptionWithoutImages(node).trim();
         if (captionText) {
+          const countClass =
+            images.length === 1
+              ? "slide-count-1"
+              : images.length === 2
+                ? "slide-count-2"
+                : "slide-count-multi";
+
           const figureNode: Element = {
             type: "element",
             tagName: "figure",
-            properties: { className: ["slide-figure"] },
+            properties: { className: ["slide-figure", countClass] },
             children: [
               {
                 type: "element",
                 tagName: "div",
-                properties: { className: ["slide-image-wrapper"] },
-                children: [images[0]],
+                properties: { className: ["slide-image-grid", countClass] },
+                children: images.map((img) => ({
+                  type: "element",
+                  tagName: "div",
+                  properties: { className: ["slide-image-wrapper"] },
+                  children: [img],
+                })),
               },
               {
                 type: "element",
@@ -277,17 +324,27 @@ export function rehypeKumihanEnhancer(options: {
         const src = node.properties.src;
         if (!/^(https?:|data:)/i.test(src)) {
           const cleanSrc = decodeURIComponent(src.replace(/^file:\/\/\/?/i, ""));
-          const resolvedPath = path.isAbsolute(cleanSrc)
-            ? cleanSrc
-            : path.resolve(options.baseDir, cleanSrc);
-          if (fs.existsSync(resolvedPath)) {
+          const resolvedPath = resolveSlideImageWithFallback(options.baseDir, cleanSrc);
+          if (resolvedPath) {
             imageCounter += 1;
             const ext = path.extname(resolvedPath) || ".png";
             const safeFileName = `img_${String(imageCounter).padStart(3, "0")}${ext}`;
             const destPath = path.join(options.assetsDir, safeFileName);
             fs.copyFileSync(resolvedPath, destPath);
             node.properties.src = `./assets/${safeFileName}`;
+          } else {
+            console.warn(`  [警告] 画像ファイルが見つかりません: ${cleanSrc}`);
           }
+        }
+      }
+
+      // ローカル別ファイル（.md等）への相対リンクはPDF単体閲覧時のエラーを防ぐためプレーン表示に変換
+      if (node.tagName === "a" && typeof node.properties?.href === "string") {
+        const href = node.properties.href.trim();
+        if (!/^(#|https?:|mailto:|tel:)/i.test(href)) {
+          node.tagName = "span";
+          delete node.properties.href;
+          node.properties.className = ["local-file-ref"];
         }
       }
     });
