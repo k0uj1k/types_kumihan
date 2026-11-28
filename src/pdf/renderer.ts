@@ -11,10 +11,20 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(currentDir, "../..");
 
 /**
- * Windows環境等での一時的なハンドル競合を避けつつ階層ディレクトリを確実に作成する関数
+ * 別ドライブ（G:等のGoogle Driveマウント）や深い階層でも安全に出力先ディレクトリを作成する関数
  */
 function ensureDirectoryExists(targetDir: string): void {
   const normalized = path.resolve(targetDir);
+  if (fs.existsSync(normalized)) {
+    return;
+  }
+  try {
+    fs.mkdirSync(normalized, { recursive: true });
+    return;
+  } catch {
+    // サンドボックス等での再帰作成競合時は1階層ずつ作成へフォールバック
+  }
+
   const parts = normalized.split(path.sep);
   let current = parts[0].endsWith(":") ? `${parts[0]}${path.sep}` : parts[0];
 
@@ -144,12 +154,16 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
     // 出力先フォルダを確実に作成
     ensureDirectoryExists(path.dirname(options.outputPath));
 
+    // 別ドライブ（G:ドライブ等）指定時のパス解決問題やGoogle Drive同期ロックを防ぐため、
+    // 一度ローカル一時ディレクトリ内にPDFを生成・メタデータ付与してから最終出力先へコピーする
+    const stagedPdfPath = path.join(tempDir, "staged_output.pdf");
+
     // 3. Vivliostyle + ローカル Chromium による CSS Paged Media 組版・PDF出力
     await vivliostyleBuild({
       input: htmlPath,
       output: [
         {
-          path: options.outputPath,
+          path: stagedPdfPath,
           format: "pdf",
           renderMode: "local",
         },
@@ -168,8 +182,9 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
       },
     });
 
-    // 4. PDFメタデータの付与とページ数取得
-    const pageCount = await enrichPdfMetadata(options.outputPath, metadata);
+    // 4. ローカル一時PDFへメタデータを付与し、完成したPDFを最終出力先へコピー
+    const pageCount = await enrichPdfMetadata(stagedPdfPath, metadata);
+    fs.copyFileSync(stagedPdfPath, options.outputPath);
 
     return {
       outputPath: options.outputPath,

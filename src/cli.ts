@@ -22,6 +22,13 @@ function findReadingMarkdownFiles(rootDir: string): string[] {
     ".git",
     "dist",
     "output",
+    // Google Drive マウント（G:ドライブ等）および Windows システム隠しフォルダ除外
+    ".shortcut-targets-by-id",
+    ".file-revisions-by-id",
+    ".Trash",
+    ".Trash-1000",
+    "$RECYCLE.BIN",
+    "System Volume Information",
   ]);
 
   const walk = (dir: string) => {
