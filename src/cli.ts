@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderMarkdownToPdf } from "./pdf/renderer.js";
 import type { KumihanOptions } from "./types.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -13,13 +12,16 @@ const projectRoot = path.resolve(currentDir, "..");
 function findReadingMarkdownFiles(rootDir: string): string[] {
   const results: string[] = [];
   const ignoredDirs = new Set([
+    ".agy",
     "node_modules",
     ".pnpm-store",
     ".pnpm-cache",
     ".browsers",
     ".build-temp",
+    "fonts",
     ".git",
     "dist",
+    "output",
   ]);
 
   const walk = (dir: string) => {
@@ -47,11 +49,13 @@ function parseCliArgs(argv: string[]): {
   outputPath?: string;
   pageSize: "A5" | "A4" | "B5";
   keepHtml: boolean;
+  force: boolean;
 } {
   const targets: string[] = [];
   let outputPath: string | undefined;
   let pageSize: "A5" | "A4" | "B5" = "A5";
   let keepHtml = false;
+  let force = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -66,6 +70,8 @@ function parseCliArgs(argv: string[]): {
       } else {
         throw new Error(`未対応の判型サイズです: ${sizeVal}（A5 / A4 / B5 のいずれかを指定してください）`);
       }
+    } else if (arg === "-f" || arg === "--force") {
+      force = true;
     } else if (arg === "--keep-html") {
       keepHtml = true;
     } else if (arg === "-h" || arg === "--help") {
@@ -76,7 +82,7 @@ function parseCliArgs(argv: string[]): {
     }
   }
 
-  return { targets, outputPath, pageSize, keepHtml };
+  return { targets, outputPath, pageSize, keepHtml, force };
 }
 
 /**
@@ -89,10 +95,12 @@ function printUsage(): void {
 
 説明:
   引数を省略した場合、ワークスペース内の「*_読み物版.md」を自動検出して組版・PDF化します。
+  既に該当のPDFファイルが存在するフォルダは自動的にスキップされます（上書きする場合は --force を指定）。
 
 オプション:
   -o, --output <path>   出力先PDFパス（省略時は原稿と同じフォルダに同名.pdfを出力）
   -s, --size <A5|A4|B5> 出力判型サイズ（既定: A5）
+  -f, --force           既に該当PDFが存在する場合でもスキップせず強制的に再出力する
   --keep-html           デバッグ用に組版中間HTMLを .build-temp に残す
   -h, --help            このヘルプを表示
 `);
@@ -139,14 +147,31 @@ async function main(): Promise<void> {
   console.log(`  types-kumihan: TypeScript 書籍組版システム（判型: ${parsed.pageSize}）`);
   console.log(`============================================================`);
 
+  let builtCount = 0;
+  let skippedCount = 0;
+  const skippedDirs = new Set<string>();
+
   for (const inputPath of inputFiles) {
+    const inputDir = path.dirname(inputPath);
     const defaultOut = path.join(
-      path.dirname(inputPath),
+      inputDir,
       `${path.basename(inputPath, path.extname(inputPath))}.pdf`
     );
     const finalOutputPath = parsed.outputPath
       ? path.resolve(process.cwd(), parsed.outputPath)
       : defaultOut;
+
+    // 既に該当のPDFが存在する場合はそのフォルダの処理をスキップ（--force 指定時を除く）
+    if (!parsed.force && fs.existsSync(finalOutputPath) && fs.statSync(finalOutputPath).size > 0) {
+      skippedCount += 1;
+      if (!skippedDirs.has(inputDir)) {
+        skippedDirs.add(inputDir);
+        const relDir = path.relative(projectRoot, inputDir) || ".";
+        console.log(`\n[スキップ] ${relDir}`);
+        console.log(`  └─ 既に該当PDFが存在します: ${path.basename(finalOutputPath)}（再出力する場合は --force を指定）`);
+      }
+      continue;
+    }
 
     const options: KumihanOptions = {
       inputPath,
@@ -157,8 +182,10 @@ async function main(): Promise<void> {
 
     console.log(`\n[組版開始] ${path.relative(projectRoot, inputPath) || path.basename(inputPath)}`);
     const startTime = Date.now();
+    const { renderMarkdownToPdf } = await import("./pdf/renderer.js");
     const result = await renderMarkdownToPdf(options);
     const elapsedSec = ((Date.now() - startTime) / 1000).toFixed(1);
+    builtCount += 1;
 
     console.log(`  ├─ タイトル : ${result.metadata.title}`);
     console.log(`  ├─ 目次項目 : ${result.tocCount} 件`);
@@ -166,9 +193,17 @@ async function main(): Promise<void> {
     console.log(`  ├─ 所要時間 : ${elapsedSec} 秒`);
     console.log(`  └─ 出力完了 : ${result.outputPath}`);
   }
+
+  console.log(`\n------------------------------------------------------------`);
+  console.log(`  完了サマリー : 新規・更新出力 ${builtCount} 件 / スキップ ${skippedCount} 件`);
+  console.log(`------------------------------------------------------------`);
 }
 
-main().catch((error) => {
-  console.error("\n[組版エラー]", error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+main()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((error) => {
+    console.error("\n[組版エラー]", error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
