@@ -25,7 +25,14 @@ function findReadingMarkdownFiles(rootDir: string): string[] {
   ]);
 
   const walk = (dir: string) => {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      console.warn(`[警告] フォルダの読み取りをスキップしました (${dir}): ${msg}`);
+      return;
+    }
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (!ignoredDirs.has(entry.name)) {
@@ -109,28 +116,39 @@ function printUsage(): void {
 /**
  * メイン実行処理
  */
-async function main(): Promise<void> {
+async function main(): Promise<number> {
   const parsed = parseCliArgs(process.argv.slice(2));
   let inputFiles: string[] = [];
+  const failedItems: Array<{ target: string; reason: string }> = [];
+
+  console.log(`============================================================`);
+  console.log(`  types-kumihan: TypeScript 書籍組版システム（判型: ${parsed.pageSize}）`);
+  console.log(`============================================================`);
 
   if (parsed.targets.length === 0) {
     inputFiles = findReadingMarkdownFiles(projectRoot);
     if (inputFiles.length === 0) {
       console.error("エラー: ワークスペース内に「*_読み物版.md」が見つかりませんでした。ファイルパスを指定してください。");
       printUsage();
-      process.exit(1);
+      return 1;
     }
   } else {
     for (const target of parsed.targets) {
       const absTarget = path.resolve(process.cwd(), target);
       if (!fs.existsSync(absTarget)) {
-        throw new Error(`指定されたパスが存在しません: ${absTarget}`);
+        const reason = `指定されたパスが存在しません: ${absTarget}`;
+        console.error(`\n[エラー] ${target}\n  └─ ${reason}（次の対象へ進みます）`);
+        failedItems.push({ target, reason });
+        continue;
       }
       const stat = fs.statSync(absTarget);
       if (stat.isDirectory()) {
         const found = findReadingMarkdownFiles(absTarget);
         if (found.length === 0) {
-          throw new Error(`指定されたフォルダ内に「*_読み物版.md」が見つかりませんでした: ${absTarget}`);
+          const reason = `指定されたフォルダ内に「*_読み物版.md」が見つかりませんでした`;
+          console.error(`\n[エラー] ${target}\n  └─ ${reason}（次の対象へ進みます）`);
+          failedItems.push({ target, reason });
+          continue;
         }
         inputFiles.push(...found);
       } else {
@@ -143,16 +161,21 @@ async function main(): Promise<void> {
     throw new Error("--output オプションは単一ファイルを変換する場合のみ指定できます。");
   }
 
-  console.log(`============================================================`);
-  console.log(`  types-kumihan: TypeScript 書籍組版システム（判型: ${parsed.pageSize}）`);
-  console.log(`============================================================`);
-
   let builtCount = 0;
   let skippedCount = 0;
   const skippedDirs = new Set<string>();
+  const failedDirs = new Set<string>();
 
   for (const inputPath of inputFiles) {
     const inputDir = path.dirname(inputPath);
+    const relDir = path.relative(projectRoot, inputDir) || ".";
+    const relFile = path.relative(projectRoot, inputPath) || path.basename(inputPath);
+
+    // 同一フォルダ内で既にエラーが発生している場合は次のフォルダへ進む
+    if (failedDirs.has(inputDir)) {
+      continue;
+    }
+
     const defaultOut = path.join(
       inputDir,
       `${path.basename(inputPath, path.extname(inputPath))}.pdf`
@@ -161,12 +184,13 @@ async function main(): Promise<void> {
       ? path.resolve(process.cwd(), parsed.outputPath)
       : defaultOut;
 
+    const hadExistingPdf = fs.existsSync(finalOutputPath) && fs.statSync(finalOutputPath).size > 0;
+
     // 既に該当のPDFが存在する場合はそのフォルダの処理をスキップ（--force 指定時を除く）
-    if (!parsed.force && fs.existsSync(finalOutputPath) && fs.statSync(finalOutputPath).size > 0) {
+    if (!parsed.force && hadExistingPdf) {
       skippedCount += 1;
       if (!skippedDirs.has(inputDir)) {
         skippedDirs.add(inputDir);
-        const relDir = path.relative(projectRoot, inputDir) || ".";
         console.log(`\n[スキップ] ${relDir}`);
         console.log(`  └─ 既に該当PDFが存在します: ${path.basename(finalOutputPath)}（再出力する場合は --force を指定）`);
       }
@@ -180,28 +204,58 @@ async function main(): Promise<void> {
       keepHtml: parsed.keepHtml,
     };
 
-    console.log(`\n[組版開始] ${path.relative(projectRoot, inputPath) || path.basename(inputPath)}`);
+    console.log(`\n[組版開始] ${relFile}`);
     const startTime = Date.now();
-    const { renderMarkdownToPdf } = await import("./pdf/renderer.js");
-    const result = await renderMarkdownToPdf(options);
-    const elapsedSec = ((Date.now() - startTime) / 1000).toFixed(1);
-    builtCount += 1;
 
-    console.log(`  ├─ タイトル : ${result.metadata.title}`);
-    console.log(`  ├─ 目次項目 : ${result.tocCount} 件`);
-    console.log(`  ├─ 総ページ : ${result.pageCount} ページ（表紙・目次・奥付含む）`);
-    console.log(`  ├─ 所要時間 : ${elapsedSec} 秒`);
-    console.log(`  └─ 出力完了 : ${result.outputPath}`);
+    try {
+      const { renderMarkdownToPdf } = await import("./pdf/renderer.js");
+      const result = await renderMarkdownToPdf(options);
+      const elapsedSec = ((Date.now() - startTime) / 1000).toFixed(1);
+      builtCount += 1;
+
+      console.log(`  ├─ タイトル : ${result.metadata.title}`);
+      console.log(`  ├─ 目次項目 : ${result.tocCount} 件`);
+      console.log(`  ├─ 総ページ : ${result.pageCount} ページ（表紙・目次・奥付含む）`);
+      console.log(`  ├─ 所要時間 : ${elapsedSec} 秒`);
+      console.log(`  └─ 出力完了 : ${result.outputPath}`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failedDirs.add(inputDir);
+      failedItems.push({ target: relDir !== "." ? relDir : relFile, reason });
+      console.error(`  └─ [エラー] 組版に失敗しました（次のフォルダへ進みます）: ${reason}`);
+
+      // 新規作成途中の不完全な空PDFが残っていた場合は次回スキップ誤判定を防ぐため削除
+      if (!hadExistingPdf && fs.existsSync(finalOutputPath)) {
+        try {
+          if (fs.statSync(finalOutputPath).size === 0) {
+            fs.rmSync(finalOutputPath, { force: true });
+          }
+        } catch {
+          // クリーンアップ失敗時は無視して継続
+        }
+      }
+      continue;
+    }
   }
 
   console.log(`\n------------------------------------------------------------`);
-  console.log(`  完了サマリー : 新規・更新出力 ${builtCount} 件 / スキップ ${skippedCount} 件`);
+  console.log(
+    `  完了サマリー : 新規・更新出力 ${builtCount} 件 / スキップ ${skippedCount} 件 / エラー ${failedItems.length} 件`
+  );
+  if (failedItems.length > 0) {
+    console.log(`  エラー発生対象一覧:`);
+    for (const item of failedItems) {
+      console.log(`    - ${item.target}: ${item.reason.split(/\r?\n/)[0]}`);
+    }
+  }
   console.log(`------------------------------------------------------------`);
+
+  return failedItems.length > 0 ? 1 : 0;
 }
 
 main()
-  .then(() => {
-    process.exit(0);
+  .then((exitCode) => {
+    process.exit(exitCode);
   })
   .catch((error) => {
     console.error("\n[組版エラー]", error instanceof Error ? error.message : error);
