@@ -43,7 +43,8 @@ pnpm.cmd run kumihan -- "IETF 127 Automated Certificate Management Environment (
 
 ### オプション
 
+- `-a, --all-md`: フォルダ探索時に `*_読み物版.md` 以外のすべての `.md` ファイルも対象にする（リポジトリルートの `README.md` は除外）
 - `-f, --force`: 既に該当の `.pdf` ファイルが存在するフォルダでもスキップせず強制的に再生成・上書き出力
 - `-o, --output <path>`: 出力先のPDFパスを明示指定（省略時は入力 `.md` と同じフォルダに同名 `.pdf` を出力）
 - `-s, --size <A5|A4|B5>`: 判型サイズの切り替え（デフォルト: `A5`）
-- `--keep-html`: デバッグ用に中間組版HTML一式を `.build-temp/` に保持
+- `--keep-html`: デバッグ用に組版中間HTML一式をカレントディレクトリの `.build-temp/` に保持

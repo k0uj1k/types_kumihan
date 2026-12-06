@@ -40,17 +40,17 @@ function ensureDirectoryExists(targetDir: string): void {
  * 判型に応じた表紙ページの寸法上書きCSSを生成する関数
  */
 function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
-  const colophonPadding: Record<"A5" | "A4" | "B5", string> = {
-    A5: "105mm",
-    A4: "185mm",
-    B5: "145mm",
+  const colophonHeights: Record<"A5" | "A4" | "B5", string> = {
+    A5: "168mm",
+    A4: "255mm",
+    B5: "208mm",
   };
   return `
 @page {
   size: ${pageSize} portrait;
 }
 .book-colophon {
-  padding-top: ${colophonPadding[pageSize]};
+  height: ${colophonHeights[pageSize]};
 }
 `;
 }
@@ -125,10 +125,11 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
   const tempDir = path.join(projectRoot, ".build-temp", buildId);
   const assetsDir = path.join(tempDir, "assets");
   ensureDirectoryExists(assetsDir);
+  let hasMath = false;
 
   try {
     // 1. Markdown から組版用 HTML へのコンパイル
-    const { html, metadata, toc, hasMath } = await compileMarkdownToBookHtml({
+    const compiled = await compileMarkdownToBookHtml({
       inputPath: options.inputPath,
       assetsDir,
       fontsCssHref: "./fonts.css",
@@ -136,6 +137,8 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
       browsersPath,
       browserExecutable,
     });
+    const { html, metadata, toc } = compiled;
+    hasMath = compiled.hasMath;
 
     // 2. 軽量ローカルフォントCSSと書籍テーマCSSの書き出し
     const fontsCssContent = buildLocalFontsCss(tempDir, { includeKatex: hasMath });
@@ -196,7 +199,16 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
     if (!options.keepHtml) {
       fs.rmSync(tempDir, { force: true, recursive: true });
     } else {
-      console.log(`  [情報] デバッグ用中間HTMLを保持しました: ${tempDir}`);
+      const cwdBuildDir = path.join(process.cwd(), ".build-temp", buildId);
+      if (path.resolve(cwdBuildDir) !== path.resolve(tempDir)) {
+        ensureDirectoryExists(path.dirname(cwdBuildDir));
+        fs.cpSync(tempDir, cwdBuildDir, { recursive: true });
+        // カレントディレクトリが別場所でもフォントを参照できるよう file:// URL 版に差し替え
+        const standaloneFontsCss = buildLocalFontsCss(undefined, { includeKatex: hasMath });
+        fs.writeFileSync(path.join(cwdBuildDir, "fonts.css"), standaloneFontsCss, "utf-8");
+        fs.rmSync(tempDir, { force: true, recursive: true });
+      }
+      console.log(`  [情報] デバッグ用中間HTMLを保持しました: ${cwdBuildDir}`);
     }
   }
 }

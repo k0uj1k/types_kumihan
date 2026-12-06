@@ -731,31 +731,38 @@ figure.slide-figure figcaption::before {
 .book-colophon {
   page: colophon;
   break-before: page;
-  padding-top: 105mm;
+  break-after: avoid;
+  break-inside: avoid;
+  height: 168mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   text-align: left;
 }
 
 .colophon-box {
+  break-inside: avoid;
   border-top: 1.2pt solid var(--color-primary);
   border-bottom: 0.6pt solid var(--color-primary);
-  padding: 4.5mm 1mm;
+  padding: 4mm 1mm;
   font-family: var(--font-sans);
 }
 
 .colophon-title {
-  font-size: 10.5pt;
+  font-size: 10pt;
   font-weight: 700;
   color: var(--color-primary);
-  margin: 0 0 3mm 0;
+  margin: 0 0 2.5mm 0;
   line-height: 1.4;
 }
 
 .colophon-dl {
   display: grid;
   grid-template-columns: 24mm 1fr;
-  row-gap: 1.4mm;
+  row-gap: 1.2mm;
   column-gap: 3mm;
-  font-size: 7.6pt;
+  font-size: 7.4pt;
+  line-height: 1.45;
   margin: 0;
   color: var(--color-ink-muted);
 }

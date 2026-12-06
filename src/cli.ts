@@ -7,9 +7,9 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(currentDir, "..");
 
 /**
- * ワークスペース内から `*_読み物版.md` を再帰的に探索する関数
+ * ワークスペース内または指定ディレクトリから組版対象の Markdown ファイルを再帰的に探索する関数
  */
-function findReadingMarkdownFiles(rootDir: string): string[] {
+function findMarkdownFiles(rootDir: string, includeAllMd: boolean): string[] {
   const results: string[] = [];
   const ignoredDirs = new Set([
     ".agy",
@@ -45,8 +45,15 @@ function findReadingMarkdownFiles(rootDir: string): string[] {
         if (!ignoredDirs.has(entry.name)) {
           walk(path.join(dir, entry.name));
         }
-      } else if (entry.isFile() && entry.name.endsWith("_読み物版.md")) {
-        results.push(path.join(dir, entry.name));
+      } else if (entry.isFile()) {
+        if (includeAllMd) {
+          const isProjectReadme = dir === projectRoot && entry.name.toLowerCase() === "readme.md";
+          if (!isProjectReadme && entry.name.toLowerCase().endsWith(".md")) {
+            results.push(path.join(dir, entry.name));
+          }
+        } else if (entry.name.endsWith("_読み物版.md")) {
+          results.push(path.join(dir, entry.name));
+        }
       }
     }
   };
@@ -64,12 +71,14 @@ function parseCliArgs(argv: string[]): {
   pageSize: "A5" | "A4" | "B5";
   keepHtml: boolean;
   force: boolean;
+  allMd: boolean;
 } {
   const targets: string[] = [];
   let outputPath: string | undefined;
   let pageSize: "A5" | "A4" | "B5" = "A5";
   let keepHtml = false;
   let force = false;
+  let allMd = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -84,6 +93,8 @@ function parseCliArgs(argv: string[]): {
       } else {
         throw new Error(`未対応の判型サイズです: ${sizeVal}（A5 / A4 / B5 のいずれかを指定してください）`);
       }
+    } else if (arg === "-a" || arg === "--all-md") {
+      allMd = true;
     } else if (arg === "-f" || arg === "--force") {
       force = true;
     } else if (arg === "--keep-html") {
@@ -96,7 +107,7 @@ function parseCliArgs(argv: string[]): {
     }
   }
 
-  return { targets, outputPath, pageSize, keepHtml, force };
+  return { targets, outputPath, pageSize, keepHtml, force, allMd };
 }
 
 /**
@@ -109,13 +120,15 @@ function printUsage(): void {
 
 説明:
   引数を省略した場合、ワークスペース内の「*_読み物版.md」を自動検出して組版・PDF化します。
-  既に該当のPDFファイルが存在するフォルダは自動的にスキップされます（上書きする場合は --force を指定）。
+  「_読み物版.md」以外の .md ファイルを対象にしたい場合は、ファイルを直接指定するか -a (--all-md) を指定してください。
+  既に該当のPDFファイルが存在する場合は自動的にスキップされます（上書きする場合は --force を指定）。
 
 オプション:
+  -a, --all-md          フォルダ探索時に「*_読み物版.md」以外のすべての .md ファイルも対象にする
   -o, --output <path>   出力先PDFパス（省略時は原稿と同じフォルダに同名.pdfを出力）
   -s, --size <A5|A4|B5> 出力判型サイズ（既定: A5）
   -f, --force           既に該当PDFが存在する場合でもスキップせず強制的に再出力する
-  --keep-html           デバッグ用に組版中間HTMLを .build-temp に残す
+  --keep-html           デバッグ用に組版中間HTMLをカレントディレクトリの .build-temp に残す
   -h, --help            このヘルプを表示
 `);
 }
@@ -132,10 +145,12 @@ async function main(): Promise<number> {
   console.log(`  types-kumihan: TypeScript 書籍組版システム（判型: ${parsed.pageSize}）`);
   console.log(`============================================================`);
 
+  const targetPatternLabel = parsed.allMd ? "*.md" : "*_読み物版.md";
+
   if (parsed.targets.length === 0) {
-    inputFiles = findReadingMarkdownFiles(projectRoot);
+    inputFiles = findMarkdownFiles(projectRoot, parsed.allMd);
     if (inputFiles.length === 0) {
-      console.error("エラー: ワークスペース内に「*_読み物版.md」が見つかりませんでした。ファイルパスを指定してください。");
+      console.error(`エラー: ワークスペース内に「${targetPatternLabel}」が見つかりませんでした。ファイルパスを指定してください。`);
       printUsage();
       return 1;
     }
@@ -150,9 +165,9 @@ async function main(): Promise<number> {
       }
       const stat = fs.statSync(absTarget);
       if (stat.isDirectory()) {
-        const found = findReadingMarkdownFiles(absTarget);
+        const found = findMarkdownFiles(absTarget, parsed.allMd);
         if (found.length === 0) {
-          const reason = `指定されたフォルダ内に「*_読み物版.md」が見つかりませんでした`;
+          const reason = `指定されたフォルダ内に「${targetPatternLabel}」が見つかりませんでした`;
           console.error(`\n[エラー] ${target}\n  └─ ${reason}（次の対象へ進みます）`);
           failedItems.push({ target, reason });
           continue;
@@ -170,18 +185,10 @@ async function main(): Promise<number> {
 
   let builtCount = 0;
   let skippedCount = 0;
-  const skippedDirs = new Set<string>();
-  const failedDirs = new Set<string>();
 
   for (const inputPath of inputFiles) {
     const inputDir = path.dirname(inputPath);
-    const relDir = path.relative(projectRoot, inputDir) || ".";
     const relFile = path.relative(projectRoot, inputPath) || path.basename(inputPath);
-
-    // 同一フォルダ内で既にエラーが発生している場合は次のフォルダへ進む
-    if (failedDirs.has(inputDir)) {
-      continue;
-    }
 
     const defaultOut = path.join(
       inputDir,
@@ -193,14 +200,11 @@ async function main(): Promise<number> {
 
     const hadExistingPdf = fs.existsSync(finalOutputPath) && fs.statSync(finalOutputPath).size > 0;
 
-    // 既に該当のPDFが存在する場合はそのフォルダの処理をスキップ（--force 指定時を除く）
+    // 既に該当のPDFが存在する場合はスキップ（--force 指定時を除く）
     if (!parsed.force && hadExistingPdf) {
       skippedCount += 1;
-      if (!skippedDirs.has(inputDir)) {
-        skippedDirs.add(inputDir);
-        console.log(`\n[スキップ] ${relDir}`);
-        console.log(`  └─ 既に該当PDFが存在します: ${path.basename(finalOutputPath)}（再出力する場合は --force を指定）`);
-      }
+      console.log(`\n[スキップ] ${relFile}`);
+      console.log(`  └─ 既に該当PDFが存在します: ${path.basename(finalOutputPath)}（再出力する場合は --force を指定）`);
       continue;
     }
 
@@ -227,9 +231,8 @@ async function main(): Promise<number> {
       console.log(`  └─ 出力完了 : ${result.outputPath}`);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      failedDirs.add(inputDir);
-      failedItems.push({ target: relDir !== "." ? relDir : relFile, reason });
-      console.error(`  └─ [エラー] 組版に失敗しました（次のフォルダへ進みます）: ${reason}`);
+      failedItems.push({ target: relFile, reason });
+      console.error(`  └─ [エラー] 組版に失敗しました（次の対象へ進みます）: ${reason}`);
 
       // 新規作成途中の不完全な空PDFが残っていた場合は次回スキップ誤判定を防ぐため削除
       if (!hadExistingPdf && fs.existsSync(finalOutputPath)) {
