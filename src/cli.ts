@@ -9,7 +9,10 @@ const projectRoot = path.resolve(currentDir, "..");
 /**
  * ワークスペース内または指定ディレクトリから組版対象の Markdown ファイルを再帰的に探索する関数
  */
-function findMarkdownFiles(rootDir: string, includeAllMd: boolean): string[] {
+function findMarkdownFiles(
+  rootDir: string,
+  options: { readableOnly: boolean; subdirectoriesOnly: boolean }
+): string[] {
   const results: string[] = [];
   const ignoredDirs = new Set([
     ".agy",
@@ -31,7 +34,7 @@ function findMarkdownFiles(rootDir: string, includeAllMd: boolean): string[] {
     "System Volume Information",
   ]);
 
-  const walk = (dir: string) => {
+  const walk = (dir: string, depth: number) => {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -43,22 +46,28 @@ function findMarkdownFiles(rootDir: string, includeAllMd: boolean): string[] {
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (!ignoredDirs.has(entry.name)) {
-          walk(path.join(dir, entry.name));
+          walk(path.join(dir, entry.name), depth + 1);
         }
       } else if (entry.isFile()) {
-        if (includeAllMd) {
+        // -d (--directory) 指定時は探索ルート直下（depth === 0）のファイルを除外
+        if (options.subdirectoriesOnly && depth === 0) {
+          continue;
+        }
+        if (options.readableOnly) {
+          if (entry.name.endsWith("_読み物版.md")) {
+            results.push(path.join(dir, entry.name));
+          }
+        } else {
           const isProjectReadme = dir === projectRoot && entry.name.toLowerCase() === "readme.md";
           if (!isProjectReadme && entry.name.toLowerCase().endsWith(".md")) {
             results.push(path.join(dir, entry.name));
           }
-        } else if (entry.name.endsWith("_読み物版.md")) {
-          results.push(path.join(dir, entry.name));
         }
       }
     }
   };
 
-  walk(rootDir);
+  walk(rootDir, 0);
   return results.sort();
 }
 
@@ -71,14 +80,16 @@ function parseCliArgs(argv: string[]): {
   pageSize: "A5" | "A4" | "B5";
   keepHtml: boolean;
   force: boolean;
-  allMd: boolean;
+  readableOnly: boolean;
+  subdirectoriesOnly: boolean;
 } {
   const targets: string[] = [];
   let outputPath: string | undefined;
-  let pageSize: "A5" | "A4" | "B5" = "A5";
+  let pageSize: "A5" | "A4" | "B5" = "A4";
   let keepHtml = false;
   let force = false;
-  let allMd = false;
+  let readableOnly = false;
+  let subdirectoriesOnly = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -87,14 +98,18 @@ function parseCliArgs(argv: string[]): {
     } else if (arg === "-o" || arg === "--output") {
       outputPath = argv[++i];
     } else if (arg === "-s" || arg === "--size") {
-      const sizeVal = (argv[++i] || "A5").toUpperCase();
+      const sizeVal = (argv[++i] || "A4").toUpperCase();
       if (sizeVal === "A5" || sizeVal === "A4" || sizeVal === "B5") {
         pageSize = sizeVal;
       } else {
         throw new Error(`未対応の判型サイズです: ${sizeVal}（A5 / A4 / B5 のいずれかを指定してください）`);
       }
+    } else if (arg === "-r" || arg === "--readable") {
+      readableOnly = true;
+    } else if (arg === "-d" || arg === "--directory") {
+      subdirectoriesOnly = true;
     } else if (arg === "-a" || arg === "--all-md") {
-      allMd = true;
+      readableOnly = false;
     } else if (arg === "-f" || arg === "--force") {
       force = true;
     } else if (arg === "--keep-html") {
@@ -107,7 +122,7 @@ function parseCliArgs(argv: string[]): {
     }
   }
 
-  return { targets, outputPath, pageSize, keepHtml, force, allMd };
+  return { targets, outputPath, pageSize, keepHtml, force, readableOnly, subdirectoriesOnly };
 }
 
 /**
@@ -119,14 +134,15 @@ function printUsage(): void {
   pnpm run kumihan -- [入力ファイルまたはフォルダ] [オプション]
 
 説明:
-  引数を省略した場合、ワークスペース内の「*_読み物版.md」を自動検出して組版・PDF化します。
-  「_読み物版.md」以外の .md ファイルを対象にしたい場合は、ファイルを直接指定するか -a (--all-md) を指定してください。
+  引数を省略した場合、ワークスペース内の「*.md」を自動検出して組版・PDF化します（リポジトリルートの README.md は除外）。
+  「*_読み物版.md」のみを対象にしたい場合は -r (--readable) を指定してください。
   既に該当のPDFファイルが存在する場合は自動的にスキップされます（上書きする場合は --force を指定）。
 
 オプション:
-  -a, --all-md          フォルダ探索時に「*_読み物版.md」以外のすべての .md ファイルも対象にする
+  -r, --readable        「*_読み物版.md」のみを対象にする（省略時はすべての .md ファイルが対象）
+  -d, --directory       サブディレクトリ内の .md ファイルのみを対象にする（探索ルート直下の .md は除外）
   -o, --output <path>   出力先PDFパス（省略時は原稿と同じフォルダに同名.pdfを出力）
-  -s, --size <A5|A4|B5> 出力判型サイズ（既定: A5）
+  -s, --size <A5|A4|B5> 出力判型サイズ（既定: A4）
   -f, --force           既に該当PDFが存在する場合でもスキップせず強制的に再出力する
   --keep-html           デバッグ用に組版中間HTMLをカレントディレクトリの .build-temp に残す
   -h, --help            このヘルプを表示
@@ -145,10 +161,14 @@ async function main(): Promise<number> {
   console.log(`  types-kumihan: TypeScript 書籍組版システム（判型: ${parsed.pageSize}）`);
   console.log(`============================================================`);
 
-  const targetPatternLabel = parsed.allMd ? "*.md" : "*_読み物版.md";
+  const targetPatternLabel = parsed.readableOnly ? "*_読み物版.md" : "*.md";
+  const searchOptions = {
+    readableOnly: parsed.readableOnly,
+    subdirectoriesOnly: parsed.subdirectoriesOnly,
+  };
 
   if (parsed.targets.length === 0) {
-    inputFiles = findMarkdownFiles(projectRoot, parsed.allMd);
+    inputFiles = findMarkdownFiles(projectRoot, searchOptions);
     if (inputFiles.length === 0) {
       console.error(`エラー: ワークスペース内に「${targetPatternLabel}」が見つかりませんでした。ファイルパスを指定してください。`);
       printUsage();
@@ -165,7 +185,7 @@ async function main(): Promise<number> {
       }
       const stat = fs.statSync(absTarget);
       if (stat.isDirectory()) {
-        const found = findMarkdownFiles(absTarget, parsed.allMd);
+        const found = findMarkdownFiles(absTarget, searchOptions);
         if (found.length === 0) {
           const reason = `指定されたフォルダ内に「${targetPatternLabel}」が見つかりませんでした`;
           console.error(`\n[エラー] ${target}\n  └─ ${reason}（次の対象へ進みます）`);

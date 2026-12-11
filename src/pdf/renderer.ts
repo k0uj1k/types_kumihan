@@ -116,7 +116,7 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
   tocCount: number;
   metadata: BookMetadata;
 }> {
-  const pageSize = options.pageSize ?? "A5";
+  const pageSize = options.pageSize ?? "A4";
   const browsersPath = path.join(projectRoot, ".browsers");
   const browserExecutable = resolveLocalBrowserExecutable();
 
