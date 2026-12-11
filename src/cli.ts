@@ -7,11 +7,11 @@ const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(currentDir, "..");
 
 /**
- * ワークスペース内または指定ディレクトリから組版対象の Markdown ファイルを再帰的に探索する関数
+ * ワークスペース内または指定ディレクトリから組版対象の Markdown ファイルを探索する関数
  */
 function findMarkdownFiles(
   rootDir: string,
-  options: { readableOnly: boolean; subdirectoriesOnly: boolean }
+  options: { readableOnly: boolean; subdirectoriesOnly: boolean; recursive: boolean }
 ): string[] {
   const results: string[] = [];
   const ignoredDirs = new Set([
@@ -46,7 +46,11 @@ function findMarkdownFiles(
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (!ignoredDirs.has(entry.name)) {
-          walk(path.join(dir, entry.name), depth + 1);
+          // -R (--recursive) 指定時は全階層、-d (--directory) のみの場合は直下のサブフォルダ（depth=1）まで探索
+          const shouldDescend = options.recursive || (depth === 0 && options.subdirectoriesOnly);
+          if (shouldDescend) {
+            walk(path.join(dir, entry.name), depth + 1);
+          }
         }
       } else if (entry.isFile()) {
         // -d (--directory) 指定時は探索ルート直下（depth === 0）のファイルを除外
@@ -82,6 +86,7 @@ function parseCliArgs(argv: string[]): {
   force: boolean;
   readableOnly: boolean;
   subdirectoriesOnly: boolean;
+  recursive: boolean;
 } {
   const targets: string[] = [];
   let outputPath: string | undefined;
@@ -90,6 +95,7 @@ function parseCliArgs(argv: string[]): {
   let force = false;
   let readableOnly = false;
   let subdirectoriesOnly = false;
+  let recursive = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -108,6 +114,8 @@ function parseCliArgs(argv: string[]): {
       readableOnly = true;
     } else if (arg === "-d" || arg === "--directory") {
       subdirectoriesOnly = true;
+    } else if (arg === "-R" || arg === "--recursive") {
+      recursive = true;
     } else if (arg === "-a" || arg === "--all-md") {
       readableOnly = false;
     } else if (arg === "-f" || arg === "--force") {
@@ -122,7 +130,7 @@ function parseCliArgs(argv: string[]): {
     }
   }
 
-  return { targets, outputPath, pageSize, keepHtml, force, readableOnly, subdirectoriesOnly };
+  return { targets, outputPath, pageSize, keepHtml, force, readableOnly, subdirectoriesOnly, recursive };
 }
 
 /**
@@ -134,13 +142,15 @@ function printUsage(): void {
   pnpm run kumihan -- [入力ファイルまたはフォルダ] [オプション]
 
 説明:
-  引数を省略した場合、ワークスペース内の「*.md」を自動検出して組版・PDF化します（リポジトリルートの README.md は除外）。
+  指定したフォルダ（省略時はワークスペースルート）の「*.md」を検出して組版・PDF化します。
+  既定では対象ディレクトリ直下のみを検索します（サブフォルダも含める場合は -d や -R を指定してください）。
   「*_読み物版.md」のみを対象にしたい場合は -r (--readable) を指定してください。
   既に該当のPDFファイルが存在する場合は自動的にスキップされます（上書きする場合は --force を指定）。
 
 オプション:
   -r, --readable        「*_読み物版.md」のみを対象にする（省略時はすべての .md ファイルが対象）
   -d, --directory       サブディレクトリ内の .md ファイルのみを対象にする（探索ルート直下の .md は除外）
+  -R, --recursive       サブフォルダを再帰的に探索して対象にする
   -o, --output <path>   出力先PDFパス（省略時は原稿と同じフォルダに同名.pdfを出力）
   -s, --size <A5|A4|B5> 出力判型サイズ（既定: A4）
   -f, --force           既に該当PDFが存在する場合でもスキップせず強制的に再出力する
@@ -165,6 +175,7 @@ async function main(): Promise<number> {
   const searchOptions = {
     readableOnly: parsed.readableOnly,
     subdirectoriesOnly: parsed.subdirectoriesOnly,
+    recursive: parsed.recursive,
   };
 
   if (parsed.targets.length === 0) {
