@@ -54,48 +54,67 @@ export async function prerenderMermaidBlocks(
   });
 
   try {
-    const page = await browser.newPage();
-    await page.setContent(
-      `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fontFaceCss} body { font-family: "Noto Sans JP", sans-serif; }</style></head><body><div id="mount"></div></body></html>`
+    const renderedSvgs = new Array<string | null>(matches.length).fill(null);
+    const maxMermaidConcurrency = Math.min(4, matches.length);
+    let nextIdx = 0;
+
+    // 同一ブラウザ内の複数タブで最大4並列までMermaid図を同時描画
+    await Promise.all(
+      Array.from({ length: maxMermaidConcurrency }, async () => {
+        const workerPage = await browser.newPage();
+        try {
+          await workerPage.setContent(
+            `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fontFaceCss} body { font-family: "Noto Sans JP", sans-serif; }</style></head><body><div id="mount"></div></body></html>`
+          );
+          await workerPage.addScriptTag({ path: mermaidScriptPath });
+          await workerPage.evaluate(async () => {
+            await document.fonts.ready;
+            // @ts-expect-error ブラウザ内のグローバル mermaid オブジェクト初期化
+            window.mermaid.initialize({
+              startOnLoad: false,
+              theme: "neutral",
+              fontFamily: '"Noto Sans JP", sans-serif',
+              flowchart: {
+                htmlLabels: true,
+                curve: "basis",
+              },
+            });
+          });
+
+          while (nextIdx < matches.length) {
+            const idx = nextIdx++;
+            const rawCode = matches[idx][1].trim();
+            const sanitizedCode = sanitizeMermaidCode(rawCode);
+            try {
+              const svgHtml = await workerPage.evaluate(
+                async ({ id, code }) => {
+                  // @ts-expect-error ブラウザ内のグローバル mermaid 描画呼び出し
+                  const { svg } = await window.mermaid.render(id, code);
+                  return svg as string;
+                },
+                { id: `mermaid-svg-${idx}`, code: sanitizedCode }
+              );
+              renderedSvgs[idx] = svgHtml;
+            } catch (err) {
+              console.warn(
+                `  [警告] Mermaid図解 (#${idx + 1}) のSVG描画に失敗したためコード表示にフォールバックします:`,
+                err instanceof Error ? err.message : err
+              );
+            }
+          }
+        } finally {
+          await workerPage.close();
+        }
+      })
     );
-    await page.addScriptTag({ path: mermaidScriptPath });
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      // @ts-expect-error ブラウザ内のグローバル mermaid オブジェクト初期化
-      window.mermaid.initialize({
-        startOnLoad: false,
-        theme: "neutral",
-        fontFamily: '"Noto Sans JP", sans-serif',
-        flowchart: {
-          htmlLabels: true,
-          curve: "basis",
-        },
-      });
-    });
 
     let updatedMarkdown = markdownContent;
     for (let i = 0; i < matches.length; i++) {
-      const fullBlock = matches[i][0];
-      const rawCode = matches[i][1].trim();
-      const sanitizedCode = sanitizeMermaidCode(rawCode);
-
-      try {
-        const svgHtml = await page.evaluate(
-          async ({ id, code }) => {
-            // @ts-expect-error ブラウザ内のグローバル mermaid 描画呼び出し
-            const { svg } = await window.mermaid.render(id, code);
-            return svg as string;
-          },
-          { id: `mermaid-svg-${i}`, code: sanitizedCode }
-        );
-
+      const svgHtml = renderedSvgs[i];
+      if (svgHtml) {
+        const fullBlock = matches[i][0];
         const wrappedHtml = `<div class="mermaid-figure">\n${svgHtml}\n</div>`;
         updatedMarkdown = updatedMarkdown.replace(fullBlock, () => wrappedHtml);
-      } catch (err) {
-        console.warn(
-          `  [警告] Mermaid図解 (#${i + 1}) のSVG描画に失敗したためコード表示にフォールバックします:`,
-          err instanceof Error ? err.message : err
-        );
       }
     }
 

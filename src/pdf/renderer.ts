@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,8 +121,8 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
   const browsersPath = path.join(projectRoot, ".browsers");
   const browserExecutable = resolveLocalBrowserExecutable();
 
-  // 一時ビルドディレクトリの作成
-  const buildId = `job_${Date.now()}`;
+  // 一時ビルドディレクトリの作成（並列実行時の衝突を防ぐため一意IDを生成）
+  const buildId = `job_${Date.now()}_${process.pid}_${crypto.randomUUID().slice(0, 8)}`;
   const tempDir = path.join(projectRoot, ".build-temp", buildId);
   const assetsDir = path.join(tempDir, "assets");
   ensureDirectoryExists(assetsDir);
@@ -174,7 +175,8 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
       singleDoc: true,
       size: pageSize,
       executableBrowser: browserExecutable,
-      logLevel: "info",
+      port: options.port,
+      logLevel: options.quiet ? "silent" : "info",
       viteConfigFile: false,
       vite: {
         server: {

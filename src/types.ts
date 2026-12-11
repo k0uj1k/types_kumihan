@@ -38,8 +38,12 @@ export interface KumihanOptions {
   inputPath: string;
   /** 出力PDFファイルの絶対パス */
   outputPath: string;
-  /** ページサイズ（既定: A5） */
+  /** ページサイズ（既定: A4） */
   pageSize?: "A5" | "A4" | "B5";
   /** 中間HTMLを保持するかどうか（デバッグ用） */
   keepHtml?: boolean;
+  /** Vivliostyleローカルサーバーのポート番号（並列実行時の競合回避用） */
+  port?: number;
+  /** Vivliostyleの標準出力ログを抑制するかどうか */
+  quiet?: boolean;
 }
