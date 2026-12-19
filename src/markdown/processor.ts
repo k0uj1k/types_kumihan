@@ -93,7 +93,12 @@ export async function compileMarkdownToBookHtml(options: {
     .use(rehypeStringify, { allowDangerousHtml: true });
 
   const processed = await processor.process(preprocessedMarkdown);
-  const bodyHtml = String(processed);
+  // KaTeX 0.16系の lfloor / rfloor で生成される不正な SVG パスコマンド "MM" を "M" に補正
+  const bodyHtml = String(processed).replace(
+    /(<path\b[^>]*\bd=")([^"]*)(")/g,
+    (_match, prefix: string, pathData: string, suffix: string) =>
+      `${prefix}${pathData.replace(/\bMM(?=\s*[-+\d])/g, "M")}${suffix}`
+  );
   const hasMath = bodyHtml.includes('class="katex');
 
   const generatedDate = new Intl.DateTimeFormat("ja-JP", {
