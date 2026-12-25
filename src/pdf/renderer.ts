@@ -38,20 +38,67 @@ function ensureDirectoryExists(targetDir: string): void {
 }
 
 /**
- * 判型に応じた表紙ページの寸法上書きCSSを生成する関数
+ * 判型に応じた奥付高さおよび図・画像の最大サイズ上書きCSSを生成する関数
  */
 function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
-  const colophonHeights: Record<"A5" | "A4" | "B5", string> = {
-    A5: "168mm",
-    A4: "255mm",
-    B5: "208mm",
+  const layoutBySize: Record<
+    "A5" | "A4" | "B5",
+    {
+      colophonHeight: string;
+      singleImageMaxHeight: string;
+      mermaidMaxHeight: string;
+      slide1MaxHeight: string;
+      slide2MaxHeight: string;
+      slideMultiMaxHeight: string;
+    }
+  > = {
+    A5: {
+      colophonHeight: "168mm",
+      singleImageMaxHeight: "85mm",
+      mermaidMaxHeight: "85mm",
+      slide1MaxHeight: "68mm",
+      slide2MaxHeight: "52mm",
+      slideMultiMaxHeight: "40mm",
+    },
+    B5: {
+      colophonHeight: "208mm",
+      singleImageMaxHeight: "120mm",
+      mermaidMaxHeight: "120mm",
+      slide1MaxHeight: "85mm",
+      slide2MaxHeight: "72mm",
+      slideMultiMaxHeight: "50mm",
+    },
+    A4: {
+      colophonHeight: "255mm",
+      singleImageMaxHeight: "150mm",
+      mermaidMaxHeight: "150mm",
+      slide1MaxHeight: "105mm",
+      slide2MaxHeight: "98mm",
+      slideMultiMaxHeight: "62mm",
+    },
   };
+  const layout = layoutBySize[pageSize];
   return `
 @page {
   size: ${pageSize} portrait;
 }
 .book-colophon {
-  height: ${colophonHeights[pageSize]};
+  height: ${layout.colophonHeight};
+}
+.book-body img:not(.slide-figure img) {
+  max-height: ${layout.singleImageMaxHeight};
+}
+.mermaid-figure svg {
+  max-height: ${layout.mermaidMaxHeight};
+}
+figure.slide-figure img {
+  max-height: ${layout.slide1MaxHeight};
+}
+figure.slide-figure.slide-count-2 img {
+  max-height: ${layout.slide2MaxHeight};
+}
+figure.slide-figure.slide-count-multi img {
+  max-height: ${layout.slideMultiMaxHeight};
 }
 `;
 }
