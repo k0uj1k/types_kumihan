@@ -38,13 +38,40 @@ function ensureDirectoryExists(targetDir: string): void {
 }
 
 /**
- * 判型に応じた奥付高さおよび図・画像の最大サイズ上書きCSSを生成する関数
+ * 判型に応じた余白・タイポグラフィ・奥付高さ・図版最大サイズの上書きCSSを生成する関数
  */
 function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
   const layoutBySize: Record<
     "A5" | "A4" | "B5",
     {
+      pageMargin: string;
+      coverMargin: string;
+      runningFontSize: string;
+      pageNumFontSize: string;
+      bodyFontSize: string;
+      bodyLineHeight: string;
+      coverKickerSize: string;
+      coverTitleSize: string;
+      coverSubtitleSize: string;
+      coverLeadSize: string;
+      coverMetaSize: string;
+      tocHeadingSize: string;
+      tocLevel2Size: string;
+      tocLevel3Size: string;
+      h2Size: string;
+      h3Size: string;
+      h4Size: string;
+      h4MarkerSize: string;
+      preFontSize: string;
+      blockquoteSize: string;
+      calloutTitleSize: string;
+      calloutBodySize: string;
+      tableFontSize: string;
+      captionSize: string;
+      footnoteSize: string;
       colophonHeight: string;
+      colophonTitleSize: string;
+      colophonMetaSize: string;
       singleImageMaxHeight: string;
       mermaidMaxHeight: string;
       slide1MaxHeight: string;
@@ -53,7 +80,34 @@ function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
     }
   > = {
     A5: {
+      pageMargin: "18mm 15mm 18mm 15mm",
+      coverMargin: "20mm 16mm 18mm 20mm",
+      runningFontSize: "6.8pt",
+      pageNumFontSize: "7.5pt",
+      bodyFontSize: "9.2pt",
+      bodyLineHeight: "1.82",
+      coverKickerSize: "7.5pt",
+      coverTitleSize: "19pt",
+      coverSubtitleSize: "10.5pt",
+      coverLeadSize: "8.6pt",
+      coverMetaSize: "7.8pt",
+      tocHeadingSize: "14pt",
+      tocLevel2Size: "9pt",
+      tocLevel3Size: "8.3pt",
+      h2Size: "13.5pt",
+      h3Size: "10.6pt",
+      h4Size: "9.4pt",
+      h4MarkerSize: "8.5pt",
+      preFontSize: "7.8pt",
+      blockquoteSize: "8.8pt",
+      calloutTitleSize: "8.4pt",
+      calloutBodySize: "8.7pt",
+      tableFontSize: "8.2pt",
+      captionSize: "7.6pt",
+      footnoteSize: "7.8pt",
       colophonHeight: "168mm",
+      colophonTitleSize: "10pt",
+      colophonMetaSize: "7.4pt",
       singleImageMaxHeight: "85mm",
       mermaidMaxHeight: "85mm",
       slide1MaxHeight: "68mm",
@@ -61,7 +115,34 @@ function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
       slideMultiMaxHeight: "40mm",
     },
     B5: {
-      colophonHeight: "208mm",
+      pageMargin: "19mm 17mm 19mm 17mm",
+      coverMargin: "22mm 18mm 20mm 22mm",
+      runningFontSize: "7.2pt",
+      pageNumFontSize: "8pt",
+      bodyFontSize: "9.8pt",
+      bodyLineHeight: "1.8",
+      coverKickerSize: "8pt",
+      coverTitleSize: "22pt",
+      coverSubtitleSize: "11.5pt",
+      coverLeadSize: "9.2pt",
+      coverMetaSize: "8.4pt",
+      tocHeadingSize: "15.5pt",
+      tocLevel2Size: "9.8pt",
+      tocLevel3Size: "9pt",
+      h2Size: "15pt",
+      h3Size: "11.6pt",
+      h4Size: "10.2pt",
+      h4MarkerSize: "9.2pt",
+      preFontSize: "8.4pt",
+      blockquoteSize: "9.3pt",
+      calloutTitleSize: "9pt",
+      calloutBodySize: "9.2pt",
+      tableFontSize: "8.8pt",
+      captionSize: "8.1pt",
+      footnoteSize: "8.3pt",
+      colophonHeight: "206mm",
+      colophonTitleSize: "11pt",
+      colophonMetaSize: "8pt",
       singleImageMaxHeight: "120mm",
       mermaidMaxHeight: "120mm",
       slide1MaxHeight: "85mm",
@@ -69,7 +150,34 @@ function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
       slideMultiMaxHeight: "50mm",
     },
     A4: {
-      colophonHeight: "255mm",
+      pageMargin: "20mm 19mm 20mm 19mm",
+      coverMargin: "24mm 20mm 22mm 24mm",
+      runningFontSize: "7.6pt",
+      pageNumFontSize: "8.5pt",
+      bodyFontSize: "10.5pt",
+      bodyLineHeight: "1.78",
+      coverKickerSize: "8.5pt",
+      coverTitleSize: "25pt",
+      coverSubtitleSize: "12.5pt",
+      coverLeadSize: "10pt",
+      coverMetaSize: "9pt",
+      tocHeadingSize: "17pt",
+      tocLevel2Size: "10.6pt",
+      tocLevel3Size: "9.6pt",
+      h2Size: "16.5pt",
+      h3Size: "12.5pt",
+      h4Size: "11pt",
+      h4MarkerSize: "9.8pt",
+      preFontSize: "8.8pt",
+      blockquoteSize: "9.8pt",
+      calloutTitleSize: "9.6pt",
+      calloutBodySize: "9.8pt",
+      tableFontSize: "9.2pt",
+      captionSize: "8.6pt",
+      footnoteSize: "8.8pt",
+      colophonHeight: "250mm",
+      colophonTitleSize: "12pt",
+      colophonMetaSize: "8.6pt",
       singleImageMaxHeight: "150mm",
       mermaidMaxHeight: "150mm",
       slide1MaxHeight: "105mm",
@@ -81,9 +189,93 @@ function buildPageSizeOverrideCss(pageSize: "A5" | "A4" | "B5"): string {
   return `
 @page {
   size: ${pageSize} portrait;
+  margin: ${layout.pageMargin};
+  @bottom-center {
+    font-size: ${layout.pageNumFontSize};
+  }
+}
+@page :left {
+  @top-left {
+    font-size: ${layout.runningFontSize};
+  }
+}
+@page :right {
+  @top-right {
+    font-size: ${layout.runningFontSize};
+  }
+}
+@page cover {
+  margin: ${layout.coverMargin};
+}
+html {
+  font-size: ${layout.bodyFontSize};
+  line-height: ${layout.bodyLineHeight};
+}
+.cover-kicker {
+  font-size: ${layout.coverKickerSize};
+}
+.cover-title {
+  font-size: ${layout.coverTitleSize};
+}
+.cover-subtitle {
+  font-size: ${layout.coverSubtitleSize};
+}
+.cover-lead {
+  font-size: ${layout.coverLeadSize};
+}
+.cover-footer {
+  font-size: ${layout.coverMetaSize};
+}
+.toc-heading {
+  font-size: ${layout.tocHeadingSize};
+}
+.toc-level-2 a {
+  font-size: ${layout.tocLevel2Size};
+}
+.toc-level-3 a {
+  font-size: ${layout.tocLevel3Size};
+}
+.book-body h2 {
+  font-size: ${layout.h2Size};
+}
+.book-body h3 {
+  font-size: ${layout.h3Size};
+}
+.book-body h4 {
+  font-size: ${layout.h4Size};
+}
+.book-body h4::before {
+  font-size: ${layout.h4MarkerSize};
+}
+.book-body pre {
+  font-size: ${layout.preFontSize};
+}
+.book-body blockquote {
+  font-size: ${layout.blockquoteSize};
+}
+.callout-title {
+  font-size: ${layout.calloutTitleSize};
+}
+.callout-body {
+  font-size: ${layout.calloutBodySize};
+}
+.book-body table {
+  font-size: ${layout.tableFontSize};
+}
+figure.slide-figure figcaption {
+  font-size: ${layout.captionSize};
+}
+.footnotes {
+  font-size: ${layout.footnoteSize};
 }
 .book-colophon {
   height: ${layout.colophonHeight};
+}
+.colophon-title {
+  font-size: ${layout.colophonTitleSize};
+}
+.colophon-dl {
+  font-size: ${layout.colophonMetaSize};
 }
 .book-body img:not(.slide-figure img) {
   max-height: ${layout.singleImageMaxHeight};
