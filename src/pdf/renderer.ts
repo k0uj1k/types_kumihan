@@ -184,6 +184,7 @@ export async function renderMarkdownToPdf(options: KumihanOptions): Promise<{
       themeCssHref: "./theme.css",
       browsersPath,
       browserExecutable,
+      pageSize,
     });
     const { html, metadata, toc } = compiled;
     hasMath = compiled.hasMath;

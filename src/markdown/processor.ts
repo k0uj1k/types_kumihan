@@ -32,6 +32,15 @@ function escapeHtml(text: string): string {
 }
 
 /**
+ * 判型ごとの奥付表記ラベル定義
+ */
+const PAGE_SIZE_LABELS: Record<"A5" | "A4" | "B5", string> = {
+  A4: "A4判（210 × 297 mm）・横組和欧混植",
+  B5: "B5判（176 × 250 mm）・横組和欧混植",
+  A5: "A5判（148 × 210 mm）・横組和欧混植",
+};
+
+/**
  * Markdownファイルを解析し、表紙・目次・本文・奥付を備えた書籍HTMLドキュメントを生成する関数
  */
 export async function compileMarkdownToBookHtml(options: {
@@ -41,6 +50,7 @@ export async function compileMarkdownToBookHtml(options: {
   themeCssHref: string;
   browsersPath: string;
   browserExecutable?: string;
+  pageSize?: "A5" | "A4" | "B5";
 }): Promise<{ html: string; metadata: BookMetadata; toc: TocItem[]; hasMath: boolean }> {
   const rawMarkdown = fs.readFileSync(options.inputPath, "utf-8");
   const baseDir = path.dirname(options.inputPath);
@@ -107,6 +117,7 @@ export async function compileMarkdownToBookHtml(options: {
     day: "numeric",
   }).format(new Date());
 
+  const pageSize = options.pageSize ?? "A4";
   const html = renderBookTemplate({
     metadata,
     tocItems,
@@ -114,6 +125,7 @@ export async function compileMarkdownToBookHtml(options: {
     generatedDate,
     fontsCssHref: options.fontsCssHref,
     themeCssHref: options.themeCssHref,
+    pageSize,
   });
 
   return { html, metadata, toc: tocItems, hasMath };
@@ -129,8 +141,9 @@ function renderBookTemplate(params: {
   generatedDate: string;
   fontsCssHref: string;
   themeCssHref: string;
+  pageSize: "A5" | "A4" | "B5";
 }): string {
-  const { metadata, tocItems, bodyHtml, generatedDate, fontsCssHref, themeCssHref } = params;
+  const { metadata, tocItems, bodyHtml, generatedDate, fontsCssHref, themeCssHref, pageSize } = params;
 
   const metaListHtml = metadata.metaItems
     .map((item) => {
@@ -209,7 +222,7 @@ ${bodyHtml}
       <dl class="colophon-dl">
         ${colophonMetaRows}
         <dt>組版・出力日</dt><dd>${escapeHtml(generatedDate)}</dd>
-        <dt>判型・文字組</dt><dd>A5判（148 × 210 mm）・横組和欧混植</dd>
+        <dt>判型・文字組</dt><dd>${escapeHtml(PAGE_SIZE_LABELS[pageSize])}</dd>
         <dt>使用書体</dt><dd>本文：しっぽり明朝 / Source Serif 4　見出し：源ノ角ゴシック / Inter　等幅：JetBrains Mono / BIZ UDPGothic</dd>
         <dt>組版システム</dt><dd>types-kumihan (TypeScript + Unified + Vivliostyle CSS Paged Media)</dd>
       </dl>
