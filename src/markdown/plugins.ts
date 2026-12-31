@@ -117,6 +117,10 @@ export function remarkExtractMetadata(options: {
       tree.children = tree.children.filter((_, idx) => !indicesToRemove.has(idx));
     }
 
+    // 原稿内に手書きされた「## 目次」/「## Contents」/「## Table of Contents」セクションを自動除去
+    // （自動生成される目次ページとの重複表示を防ぐ）
+    tree.children = removeManualTocSections(tree.children);
+
     // 見出し（H2・H3）直前の不要な <hr> (thematicBreak) を除去して二重罫線・空白ページを防ぐ
     tree.children = tree.children.filter((node, idx, arr) => {
       if (node.type === "thematicBreak") {
@@ -369,6 +373,47 @@ export function rehypeKumihanEnhancer(options: {
 
     options.onToc(tocItems);
   };
+}
+
+/**
+ * 原稿本文内に手書きされた目次セクション（`## 目次` / `## Contents` 等＋直後のリスト）を除去するヘルパー関数
+ * （types-kumihan が自動生成する目次ページとの二重表示を防ぐ）
+ */
+function removeManualTocSections(children: MdastRoot["children"]): MdastRoot["children"] {
+  const tocHeadingPattern = /^(?:目次|table\s+of\s+contents|contents|toc)$/i;
+  const result: MdastRoot["children"] = [];
+
+  for (let i = 0; i < children.length; i++) {
+    const node = children[i];
+    if (node.type === "heading" && (node.depth === 2 || node.depth === 3)) {
+      const headingText = extractMdastPlainText(node).trim();
+      if (tocHeadingPattern.test(headingText)) {
+        // 直後にリスト（目次項目）が続く場合のみ安全にセクションごと除去する
+        let j = i + 1;
+        let sawList = false;
+        while (j < children.length) {
+          const next = children[j];
+          if (next.type === "list") {
+            sawList = true;
+            j++;
+            continue;
+          }
+          if (next.type === "thematicBreak") {
+            j++;
+            break;
+          }
+          break;
+        }
+        if (sawList) {
+          i = j - 1;
+          continue;
+        }
+      }
+    }
+    result.push(node);
+  }
+
+  return result;
 }
 
 function extractMdastPlainText(node: Heading | Paragraph | any): string {
